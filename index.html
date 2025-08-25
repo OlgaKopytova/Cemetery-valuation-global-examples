@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Beyond the Grave — Interactive Valuation Guide</title>
+<link rel="preconnect" href="https://unpkg.com" />
+
+<style>
+  :root{
+    --bg:#0b0f16; --panel:#111827; --card:#0f1726; --ink:#eaf2ff; --muted:#aab6d6;
+    --line:#1f2a44; --chip:#17213a; --accent:#75e3ff; --accent2:#86f3c5; --danger:#ff7a7a;
+    --mkt:#4cc3ff; --adm:#c39bff; --her:#f6c56a; --pil:#8ef0c1; --state:#ff9aa2;
+    --card-w: 320px;         /* fixed card width for identical thumb sizes */
+    --thumb-h: 184px;        /* fixed thumb height for identical thumb sizes */
+  }
+  html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);
+    font:15px/1.6 Inter,ui-sans-serif,system-ui,Segoe UI,Roboto,Helvetica,Arial}
+  .wrap{min-height:100%;display:flex;flex-direction:column}
+  header{padding:16px 20px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,#0b111d 0,#0b0f16 100%)}
+  .hrow{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+  h1{font-size:20px;margin:0;font-weight:800;letter-spacing:.1px}
+  .sub{color:var(--muted);font-size:13px}
+  .toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+  .chip{display:inline-flex;gap:8px;align-items:center;background:var(--chip);color:#dbe7ff;border:1px solid var(--line);
+    padding:6px 12px;border-radius:999px;font-size:13px;cursor:pointer;user-select:none}
+  .chip input{appearance:none;width:14px;height:14px;border-radius:4px;border:1px solid #5a6a91;background:#0f1726}
+  .chip input:checked{background:linear-gradient(135deg,var(--accent),var(--accent2));border:0}
+  .chip[data-model="Market-driven"]{box-shadow:inset 0 0 0 2px var(--mkt)}
+  .chip[data-model="Administered tariffs"]{box-shadow:inset 0 0 0 2px var(--adm)}
+  .chip[data-model="Heritage self-funding"]{box-shadow:inset 0 0 0 2px var(--her)}
+  .chip[data-model="Pilgrimage / donations"]{box-shadow:inset 0 0 0 2px var(--pil)}
+  .chip[data-model="Symbolic / state-allocated"]{box-shadow:inset 0 0 0 2px var(--state)}
+  .search{flex:1 1 260px;display:flex;align-items:center;border:1px solid var(--line);border-radius:12px;background:#0d1526}
+  .search input{all:unset;padding:10px 12px;font-size:14px;flex:1}
+  .btn{appearance:none;border:1px solid var(--line);background:#15223a;color:var(--ink);
+    padding:10px 12px;border-radius:10px;font-weight:700;cursor:pointer}
+  .btn.primary{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#001226;border:0}
+
+  /*
+    UNIFORM-CARD GRID
+    - fixed card width so every thumbnail has the same width
+    - fixed thumbnail height for identical sizes across all cards
+  */
+  .grid{padding:18px;display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--card-w),var(--card-w)));gap:16px;justify-content:center}
+  .card{width:var(--card-w);background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
+  .thumb{height:var(--thumb-h);background:#0b0f16;position:relative}
+  .thumb img{width:100%;height:100%;object-fit:cover;display:block}
+  .badge{position:absolute;left:10px;bottom:10px;background:rgba(0,0,0,.55);color:#e8f2ff;padding:4px 8px;border-radius:8px;font-size:12px}
+  .card .body{padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+  .title{font-weight:800}
+  .meta{color:var(--muted);font-size:12px;display:flex;align-items:center;gap:6px}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:999px}
+  .dot.market{background:var(--mkt)} .dot.admin{background:var(--adm)} .dot.heritage{background:var(--her)} .dot.pilgrimage{background:var(--pil)} .dot.state{background:var(--state)}
+  .tag{display:inline-block;background:#0e1a31;border:1px solid var(--line);padding:3px 8px;border-radius:999px;font-size:12px;margin-right:6px}
+  .actions{margin-top:auto;display:flex;gap:8px}
+  .actions .btn{flex:1}
+
+  /* Drawer */
+  .drawer{position:fixed;inset:0 0 0 auto;max-width:860px;width:100%;background:var(--panel);transform:translateX(100%);
+    transition:transform .28s ease;box-shadow:-20px 0 50px rgba(0,0,0,.35);display:flex;flex-direction:column;border-left:1px solid var(--line);z-index:20}
+  .drawer.open{transform:none}
+  .d-head{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
+  .close{margin-left:auto}
+  .hero{display:none;position:relative;aspect-ratio:16/9;background:#0b0f16}
+  .hero img{width:100%;height:100%;object-fit:cover}
+  .credit{position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.45);padding:4px 8px;border-radius:6px;font-size:11px;color:#dfe6ff}
+  .d-body{overflow:auto}
+  .pad{padding:16px}
+  details{margin:10px 0;border:1px solid var(--line);border-radius:12px;background:#0e1627}
+  summary{cursor:pointer;padding:10px 12px;font-weight:700;color:#dbe7ff}
+  details>div{padding:0 12px 12px}
+  .pill{display:inline-block;background:#0f1c33;border:1px solid var(--line);padding:4px 8px;border-radius:999px;font-size:12px;margin:0 6px 6px 0}
+  .d-actions{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--line);background:#0f1728}
+
+  .empty{opacity:.8;border:1px dashed var(--line);border-radius:14px;padding:14px;text-align:center;display:none}
+  @media (max-width:820px){ .drawer{max-width:100%} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="hrow">
+      <div>
+        <h1>Beyond the Grave — Interactive Valuation Guide</h1>
+        <div class="sub">Browse famous cemeteries by model. Open a story to read details and insights.</div>
+      </div>
+    </div>
+    <div class="toolbar" role="group" aria-label="Filters">
+      <label class="chip" data-model="Market-driven"><input type="checkbox" data-model="Market-driven" checked> 🏷️ Market</label>
+      <label class="chip" data-model="Administered tariffs"><input type="checkbox" data-model="Administered tariffs" checked> 🏛️ Administered</label>
+      <label class="chip" data-model="Heritage self-funding"><input type="checkbox" data-model="Heritage self-funding" checked> 🗿 Heritage</label>
+      <label class="chip" data-model="Pilgrimage / donations"><input type="checkbox" data-model="Pilgrimage / donations" checked> ⛩️ Pilgrimage</label>
+      <label class="chip" data-model="Symbolic / state-allocated"><input type="checkbox" data-model="Symbolic / state-allocated" checked> 🎖️ State</label>
+      <div class="search" role="search">
+        <input id="q" type="search" placeholder="Search by name, city or text…" aria-label="Search"/>
+        <button id="clear" class="btn" title="Clear search">Clear</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="grid" id="grid" aria-live="polite"></main>
+  <div id="emptyState" class="empty">No results. Adjust filters or clear your search.</div>
+</div>
+
+<!-- Drawer -->
+<aside class="drawer" id="drawer" aria-hidden="true" aria-label="Story drawer">
+  <div class="d-head">
+    <div id="dTitle" style="font-weight:800">—</div>
+    <span id="dSub" class="sub"></span>
+    <button class="btn close" id="closeDrawer" aria-label="Close">Close</button>
+  </div>
+  <div class="hero"><img id="dImg" alt="Site photo" loading="lazy" decoding="async"/><span id="dCredit" class="credit"></span></div>
+  <div class="d-body">
+    <div class="pad">
+      <div id="dChips"></div>
+      <div id="dStory" class="padless"></div>
+    </div>
+  </div>
+  <div class="d-actions">
+    <button class="btn" id="togglePhoto">Show photo</button>
+    <button class="btn" id="copy">Copy story</button>
+    <button class="btn" id="print">Print</button>
+  </div>
+</aside>
+
+<script>
+/* ---------- Data: full stories (links stripped) ---------- */
+const SITES = [
+  {
+    id:"highgate",
+    name:"Highgate Cemetery",
+    city:"London, UK",
+    model:"Market-driven",
+    wikiTitle:"Highgate Cemetery",
+    insight:"Scarcity + fame adjacency priced via plots and paid access.",
+    chips:["Charitable trust","£10 entry","£25k+ near Marx","Perpetual care"],
+    longHTML: `
+      <h2>Highgate Cemetery, London – A Market-Driven Resting Place</h2>
+      <p><em>A path through Highgate Cemetery’s ivy-clad tombs in North London.</em></p>
+      <details open><summary>Full story</summary><div>
+        <p><strong>Historical Significance & Notable Burials:</strong> Opened in 1839 as one of London’s “Magnificent Seven” garden cemeteries, Highgate became the fashionable Victorian resting place for 19th-century elites. It holds ~170,000 graves, including those of Karl Marx, Victorian novelist George Eliot (Mary Ann Evans), scientist Michael Faraday, punk impresario Malcolm McLaren, and Hitchhiker’s Guide author Douglas Adams. By the mid-20th century, however, Highgate had fallen into disrepair as its private owners went bankrupt.</p>
+        <p><strong>Ownership/Management:</strong> In 1975 a nonprofit Friends of Highgate Cemetery Trust was formed to rescue and run the cemetery. Today the trust operates Highgate as a self-sustaining entity – effectively a private charitable enterprise managing a public historic site. Notably, Highgate is the only cemetery in the UK that charges an entrance fee to visitors. (General admission helps fund upkeep.)</p>
+        <p><strong>Burial Rights & Pricing:</strong> Highgate still accommodates new burials, but space is extremely scarce. The Trust has adopted a market-driven pricing strategy: newly created plots are sold at a premium price reflecting demand and prestige. For example, in 2024 Highgate announced a batch of new grave sites near Karl Marx’s tomb – with a full burial plot priced “upwards of £25,000,” compared to only ~£4,500 for a grave in a normal London municipal cemetery. Even a small cremation niche at Highgate costs around £5,000. This “fame premium” – paying extra to spend eternity next to a celebrity like Marx – is a striking feature of Highgate’s model.</p>
+        <p><strong>Tourism, Revenue & Maintenance:</strong> Highgate’s operating income comes from multiple streams: ticketed entry and tours, gravesite sales, and donations. The Trust began charging admission in the early 1980s; today general entry is £10. This is unique in Britain – no other UK cemetery charges general entry. Yet the cost of maintaining Highgate’s 37 acres of monuments, catacombs, and grounds is formidable: at least c. £1.5m per year. The tourist appeal helps: Highgate draws visitors for its atmospheric Victorian tombs and famous residents, essentially functioning as a hybrid of sacred space and outdoor museum. On Marx’s 200th birthday in 2018, about 1,000 people visited in a single day – illustrating how cultural cachet translates into foot traffic. Leadership emphasizes that continuing to accommodate occasional new burials is key to keeping Highgate a “living” attraction rather than a static museum. New burial revenue and ongoing public interest go hand-in-hand.</p>
+        <p><strong>Distinct Valuation Insights:</strong> Highgate exemplifies market economics applied to cemetery real estate. The Trust effectively treats grave plots as high-end, scarce property in London – with prices set at what the market will bear. There is a clear “location, location, location” effect even for graves: a plot near a world-famous tomb commands top dollar. We also see perpetual care liabilities in play – the cemetery must invest continuously to preserve aging monuments and landscaping, creating long-term maintenance obligations that factor into pricing. Highgate’s heritage status imposes constraints too: it can’t be redeveloped or expanded, so new revenue must come from creative reuse (Parliament even passed a law in 2022 allowing Highgate to “disturb human remains” in old graves to make space for new interments – a pragmatic, if ghoulish, response to finite land). In essence, Highgate operates much like a private park or historic estate, where asset value = visitor appeal + burial plot inventory. Its experience shows that even a cemetery can be run on entrepreneurial lines – albeit not for profit, but to fund its own preservation.</p>
+      </div></details>
+    `
+  },
+  {
+    id:"pere-lachaise",
+    name:"Père Lachaise",
+    city:"Paris, France",
+    model:"Administered tariffs",
+    wikiTitle:"Père Lachaise Cemetery",
+    insight:"Municipal concessions; fame premium accrues to tourism, not plots.",
+    chips:["City-run","Concessions 10–50y / perpetual","~€15k for 2 m²","Free entry"],
+    longHTML: `
+      <h2>Père Lachaise, Paris – An Administered Tariff Model</h2>
+      <p><em>Panoramic view of Père Lachaise Cemetery (Paris), where tree-lined avenues house 70,000 tombs – from Héloïse and Abélard to Jim Morrison.</em></p>
+      <details open><summary>Full story</summary><div>
+        <p><strong>Cultural Significance & Fame:</strong> Arguably the world’s most famous cemetery, Père Lachaise opened in 1804 under Napoleon’s orders. Initially unpopular (it was then on Paris’s outskirts), it became desirable after city officials relocated the remains of renowned figures like Molière and La Fontaine to boost its prestige. Today it attracts ~2 million visitors a year. Strolling its cobbled paths, one encounters the graves of literary giants Oscar Wilde and Marcel Proust, composers Frédéric Chopin and Georges Bizet, chanteuse Édith Piaf, rock star Jim Morrison, and many more. In total, about 1 million individuals are interred here in some 70,000 grave plots. The entire site is an open-air art gallery of 19th-century funerary sculpture and architecture – so much so that many tombs are protected as historic monuments (which, as we’ll see, complicates management).</p>
+        <p><strong>Ownership & Administration:</strong> Père Lachaise is a municipal cemetery, owned and operated by the City of Paris. It falls under a city department that manages Paris’s network of cemeteries. As a public service, the city allocates burial rights via a regulated tariff system rather than open-market sales. In France, burial plots are typically sold as concessions (leases) for a fixed term or in perpetuity, at official rates set by local authorities. This means Père Lachaise’s prices are controlled by policy, not by supply-and-demand bidding – though scarcity has forced those administered prices to climb in recent years.</p>
+        <p><strong>Allocation & Pricing of Burial Rights:</strong> Gaining a spot in Père Lachaise is both bureaucratically and physically difficult today. Legally, any Paris resident (or person who dies in Paris) has the right to request burial in the city, but space is nearly exhausted. Only about 150 new grave sites become available per year across all 14 inner-city Paris cemeteries (Père Lachaise being the largest), while thousands of families request them. In practice, priority goes to those with an existing family vault or those who can take over an abandoned concession. For those lucky enough to secure a plot, the costs are set by the city: as of the late 2010s, a perpetual concession at Père Lachaise (roughly 2 m²) cost about €15,500. Shorter-term options are cheaper – common leases include 10-year, 30-year, or 50-year concessions. For example, a 30-year lease on a 1 m² grave might cost a few hundred to a couple thousand euros. By law, even those who can’t afford a lease are entitled to a temporary five-year free burial in a communal plot (after which remains may be moved to an ossuary). However, long-term interment in Père Lachaise has effectively become a privilege of the wealthy or well-connected, given the limited supply. Indeed, a French state audit noted that between 2008 and 2017, the price of a perpetual grave in Paris rose ~40% (from €11,000 to €15,500) due to scarcity. Even the shorter-term leases saw rising fees. The phrase “a grave only for the rich” has been used to criticize this situation – an unintended outcome of what is supposed to be an egalitarian, fixed-fee system.</p>
+        <p><strong>Tourism, Funding & Maintenance:</strong> Unlike Highgate, Père Lachaise charges no entry fee; it remains a public park open to all (an embedded cost borne by the city). The cemetery’s upkeep – path maintenance, security, gardening, repairs – is funded by the City of Paris’s budget, partially offset by the revenue from selling and renewing grave concessions. Those revenues, however, are limited. Many graves were sold “in perpetuity” during the 19th century (about 97% of plots at Père Lachaise are perpetual concessions), which means no ongoing payments from those families. Furthermore, thousands of 19th-century tombs have since been abandoned (no living family to care for them) yet cannot be cleared or resold if they are classified as historic monuments. This creates a backlog of heritage maintenance with little funding. The city auditors flagged that many tombs are dilapidated because the city doesn’t have funds to restore them all. In recent years Paris has explored legal avenues to reclaim neglected graves (even “perpetual” ones) and reissue them as new concessions, but heritage laws make this a slow process. Meanwhile, the 2 million tourists roaming Père Lachaise each year provide indirect economic benefit (supporting guide businesses, etc.) but not much direct revenue for the cemetery itself. There have been philanthropic efforts – for instance, families of famous people or cultural foundations sometimes contribute to restore specific monuments (Oscar Wilde’s grave, for example, was renovated and protected with a glass barrier funded by donors). By and large, though, Père Lachaise is an example of a taxpayer-funded model strained by heavy visitation and limited new income.</p>
+        <p><strong>Valuation Insights:</strong> Père Lachaise represents a public-sector, price-regulated approach. Plots are not sold to the highest bidder but allocated under rules, which can create mismatches between price and true value. For example, the administrative price (~€15k) for a prime gravesite is likely far below what wealthy individuals might pay if it were an open auction – a classic case of suppressed prices amid excess demand. This has led to informal markets: some families reportedly transfer or sell their concession rights privately (despite rules against it), and indeed the city has had to police attempts to re-sell prestigious plots. The “fame premium” manifests differently here than at Highgate – it’s not captured in official price, but rather in eligibility. Being buried in Père Lachaise is in itself a mark of distinction, but you generally need to be Parisian or have insider access to get in. We also see the burden of perpetual care on a public balance sheet: many tombs require upkeep without any corresponding revenue stream. This translates into a kind of deferred liability – for example, the city cannot easily remove a crumbling 150-year-old mausoleum (it might be historically protected), yet nor can it easily compel payment for its repair. This heritage constraint complicates asset management, effectively reducing the “usable” inventory of land while adding to costs. In valuation terms, one might view Père Lachaise’s intrinsic value as enormous (historic, cultural, and real estate value in the heart of Paris), but its financial value to its owner (the city) is limited by policy and social mission. The city subsidizes it as a cultural asset. Interestingly, the strategy of importing famous remains to boost demand – used in 1804 and again in the 20th century (Molière, then later the transfer of Sarah Bernhardt and others) – highlights how brand equity can be deliberately created for a cemetery, thereby increasing its allure without directly monetizing it.</p>
+      </div></details>
+    `
+  },
+  {
+    id:"waverley",
+    name:"Waverley Cemetery",
+    city:"Sydney, Australia",
+    model:"Heritage self-funding",
+    wikiTitle:"Waverley Cemetery",
+    insight:"Self-funded heritage site adding niches as ‘new inventory’.",
+    chips:["Council-owned","~AU$28k (25-yr)","Niches ~AU$8.5k","~AU$1.5m/yr upkeep"],
+    longHTML: `
+      <h2>Waverley Cemetery, Sydney – Heritage Preservation and Self-Funding</h2>
+      <p><em>Waverley Cemetery in Sydney sits on a dramatic cliffside, its white marble monuments facing the Pacific. Maintaining this heritage site requires creative funding.</em></p>
+      <details open><summary>Full story</summary><div>
+        <p><strong>Overview & Heritage Value:</strong> Waverley Cemetery, established 1877, is a famous Australian cemetery known for its spectacular location – 40 acres atop cliffs overlooking the ocean in Sydney’s eastern suburbs. Its Victorian and Edwardian monuments are largely intact, earning it a State Heritage listing as “one of the most beautiful cemeteries in the world.” The cemetery holds around 50,000 graves including many notable Australians: the poet Henry Lawson (d. 1922) is interred here, as are pioneering swimmer Fanny Durack (Olympic gold medalist), cricket legend Victor Trumper, and various politicians, military heroes, and public figures. In cultural terms, Waverley is both an historic landscape (a tourist draw for its elaborate marble statuary and ocean views) and an active community cemetery.</p>
+        <p><strong>Ownership & Management Model:</strong> Waverley is owned by Waverley Council, the local municipal government. However, unlike Père Lachaise, it does not receive ongoing public subsidy from general taxes – instead, it is operated as a self-funded entity under the council. The cemetery’s income must cover its expenses (much like a council-run business unit). Historically, Waverley was designed to operate akin to the 19th-century garden cemetery model, generating funds through plot sales and burial fees. Over 86,000 interments have taken place over its history. Now, with most plots filled and heritage restrictions in place, the Council has had to innovate funding solutions to meet a growing maintenance burden.</p>
+        <p><strong>Burial Rights, Prices & Scarcity:</strong> By the 2020s Waverley Cemetery is nearly at capacity. Traditional in-ground burial plots are essentially sold out (aside from a few reserved or reused spots). The Council still offers interment rights for a limited number of new burials and ash placements, but at a high price reflecting scarcity. A 25-year renewable grave lease costs about AU$28,330. In addition, one pays interment fees (~AU$4,536 for a coffin burial service on a weekday). For cremated remains, the interment fee is ~AU$1,270 and then placement options (niche, garden, etc.) range from ~AU$4,200 up to AU$26,000 depending on prestige of location. These are significant sums (comparable to Sydney real estate on a per-square-metre basis!). In fact, an acute shortage of plots in Sydney has led to a secondary market: some individuals who own unused family graves at Waverley have listed them for resale online. Recent ads on Facebook Marketplace asked as much as AU$165,000 for a pair of plots at Waverley – a staggering figure and far above official rates. This hints at a latent market value much higher than the administered prices, driven by Waverley’s desirability. However, buying and selling plots privately is regulated, so such listings underscore how desperate some people are for a spot in this iconic cemetery.</p>
+        <p>With in-ground space so limited, the Council’s focus has shifted to cremation niches and memorials. In 2025, Waverley Council approved an innovative plan to construct 20 new memorial walls along the cemetery’s roads, adding 720 niches for ash interment. Each niche (sized for an urn) is priced at AU$8,540 including a bronze plaque. By releasing these niches gradually over 20 years, the Council expects to generate about AU$6 million to support the cemetery. This is a creative way to “add inventory” in a landlocked, heritage-constrained site – essentially building vertical columbaria that respect the historic aesthetics. The strong demand for these niches confirms that people are willing to pay a premium to be part of Waverley’s legacy, even if only via a small niche.</p>
+        <p><strong>Funding Maintenance & Preservation:</strong> Waverley’s picturesque cliffside setting is a double-edged sword: it endures harsh coastal weather that accelerates wear on monuments. The cemetery’s annual maintenance cost is about AU$1.5 million, including repairing old vaults and monuments that sometimes collapse or erode. As a heritage site, the cemetery can’t just prioritize new revenue; it must also conserve its Victorian-era monuments and memorials. The Council has faced criticism in the past for not budgeting enough for restoration. In recent years, Waverley has secured some state heritage grants for repairs, but by and large it relies on internally generated funds – i.e. burial and memorial fees – to reinvest in upkeep. The new niche wall project is explicitly aimed at creating a revenue stream earmarked for maintenance. Entry to the cemetery is free (it’s a public space), though donations are encouraged. The cemetery also benefits from volunteer efforts and community events to raise funds for specific restoration projects.</p>
+        <p><strong>Valuation Takeaways:</strong> Waverley exemplifies the heritage preservation model in a self-funded context.</p>
+        <ul>
+          <li><strong>Scarcity drives value:</strong> In a growing metropolis with limited burial space, a plot in Waverley has become akin to prime real estate. Secondary-market listings show the extreme “adjacency premium.”</li>
+          <li><strong>Need for innovation:</strong> Adding niche walls is analogous to increasing density in housing – monetizing remaining space without violating heritage.</li>
+          <li><strong>Perpetual care liability:</strong> Tens of thousands of old graves sold in perpetuity create ongoing liabilities that must be modelled as negative cash flows.</li>
+          <li><strong>Community and intrinsic value:</strong> Waverley’s brand and view are part of what people pay for; intangible heritage value motivates stewardship even when profit is zero.</li>
+        </ul>
+        <p>In sum, Waverley Cemetery operates like a historic property that must fund its own conservation, facing classic real-estate constraints alongside heritage stewardship.</p>
+      </div></details>
+    `
+  },
+  {
+    id:"okunoin",
+    name:"Okunoin (Kōyasan)",
+    city:"Wakayama, Japan",
+    model:"Pilgrimage / donations",
+    wikiTitle:"Okunoin",
+    insight:"Spiritual value monetised via donations, rites and pilgrimage economy.",
+    chips:["Temple-run","Donation ~¥2,000,000","Free entry","UNESCO sacred site"],
+    longHTML: `
+      <h2>Okunoin Cemetery, Kōyasan (Japan) – Pilgrimage-Funded Sanctity</h2>
+      <p><em>Ancient stone markers and Jizō statues line the mossy paths of Okunoin, Japan’s largest cemetery. Donations and memorial fees support this sacred site.</em></p>
+      <details open><summary>Full story</summary><div>
+        <p><strong>Sacred Significance:</strong> Okunoin is not just a cemetery – it’s one of the most sacred sites in Japan. Located on Mount Kōya (Koyasan), it is the mausoleum of Kūkai (also known as Kōbō Daishi), the 9th-century founder of Shingon Buddhism. According to tradition, Kūkai did not die but entered an eternal meditation, awaiting the Buddha of the Future. Okunoin has thus been a place of pilgrimage for over 1,200 years. The surrounding forest cemetery spans ~2 km and contains over 200,000 graves and memorial monuments – including feudal lords, samurai warriors, monks, and people of all walks of life who wished to be near the great saint in death. The atmosphere is otherworldly: towering ancient cedars, stone lanterns lighting the paths at night, and thousands of Jizō statues with red bibs (guardian figures for deceased children and travelers) dotting the landscape. Okunoin is part of a UNESCO World Heritage site and remains an active pilgrimage destination; monks still perform daily rituals, and believers travel from across Japan to pay respects.</p>
+        <p><strong>Ownership/Management:</strong> Okunoin is administered by the religious authorities of Kōyasan, primarily the Kongōbu-ji Temple (head temple of Shingon Buddhism) which manages the mausoleum and surrounding cemetery. In essence, it operates under a non-profit, religious model. There is no government ownership; however, being a protected cultural site, it likely benefits from some public preservation grants. The day-to-day operations – from cleaning the forest paths to managing burial arrangements – are handled by temple monks and staff as part of their spiritual duty. The “business model” here is really a donation-based system grounded in faith: people contribute money in exchange for prayers, memorial services, and the opportunity to have a presence (grave or monument) at this holy place.</p>
+        <p><strong>Burial Rights & Donation System:</strong> Unlike a city cemetery, one does not exactly “purchase a plot” at Okunoin through a real-estate transaction. Instead, individuals or families make donations or pay for memorial arrangements through the temple. In practical terms, however, there are known customary amounts. Local guides have noted that “anyone can have a tombstone in Okunoin – it will cost about ¥2 million” (approximately US$20–25,000). This presumably covers the installation of a grave monument and a spot in the cemetery. It’s common for Japanese families to inter only a portion of ashes at Okunoin (often half, with the other half kept in the family tomb back home). Many graves here are cenotaphs or secondary memorials rather than primary burial sites. The key motivator is spiritual: to be symbolically close to Kōbō Daishi, ensuring one is among the first to be redeemed when he reawakens. Some devotees also sponsor corporate or group memorials. Uniquely, scattered through Okunoin’s newer sections are monuments commissioned by companies and organizations – for example, a giant coffee cup gravestone erected by a coffee company, a memorial honoring insects killed by an exterminator firm, and a monument by an aerospace company. These are essentially large donations by corporations, reflecting a mix of reverence and perhaps a bit of public relations. They add a fascinating twist to the cemetery’s landscape (and are popular tidbits on tours). For the temple, such benefactions help fund the site’s upkeep.</p>
+        <p><strong>Tourism and Funding:</strong> Entrance to Okunoin is free – it is part of a temple and open to pilgrims and tourists at all hours. Thus, maintenance is supported by religious income streams: donations from visitors (people often leave coins at graves or in offering boxes), fees for ceremonies (many pilgrims hold memorial rites here for departed relatives, paying monks for the service), and the sale of temple goods/lodging. Kōyasan has temple lodgings (shukubō) where pilgrims pay to stay and participate in morning prayers, and much of the town’s economy revolves around the pilgrimage. These revenues, in turn, support the monks who maintain Okunoin. The site’s popularity has been rising – it frequently makes lists of the world’s most beautiful or interesting cemeteries, drawing international tourists. The temple has to balance accommodating sightseers with preserving a solemn spiritual atmosphere. The scale of the operation is significant: it is said that monks deliver food offerings to Kōbō Daishi’s mausoleum twice each day, and an enormous lantern hall adjacent contains over 10,000 lanterns donated by worshippers, many kept eternally lit. All of these activities rely on charitable giving rather than any mandatory charge.</p>
+        <p><strong>Distinct Insights:</strong> Okunoin’s model demonstrates how spiritual and cultural value can translate into financial support via voluntary contributions. Key points include: non-market valuation (donations rather than prices), perpetual care through religion (prayers and community upkeep), and the role of intangible “brand” value (spiritual merit) attracting both individuals and corporations to sponsor memorials.</p>
+      </div></details>
+    `
+  },
+  {
+    id:"novodevichy",
+    name:"Novodevichy",
+    city:"Moscow, Russia",
+    model:"Symbolic / state-allocated",
+    wikiTitle:"Novodevichy Cemetery",
+    insight:"‘Priceless’ plots assigned as national honour; costs borne by the state.",
+    chips:["City-managed","No sales","VIP allocation","Public funding"],
+    longHTML: `
+      <h2>Novodevichy Cemetery, Moscow – Symbolic Honour under State Care</h2>
+      <p><em>The tricolour monument of President Boris Yeltsin stands out in Novodevichy. Burials here are reserved for Russia’s most revered figures, with costs borne by the state.</em></p>
+      <details open><summary>Full story</summary><div>
+        <p><strong>Prestige and History:</strong> Novodevichy Cemetery is often called “Russia’s Valhalla.” Situated beside the 16th-century Novodevichy Convent in Moscow, it has been the premier secular burial ground for the nation’s eminent figures since the 1930s. Its origins date to 1898, but it gained prominence when Soviet authorities in the 1930s closed or demolished older cemeteries and moved the remains of luminaries like author Nikolai Gogol and playwright Anton Chekhov to Novodevichy. This conscious re-consecration of Novodevichy as a national pantheon set the stage for its role throughout the Soviet era and beyond. Today, walking its neat pathways, one finds the graves of writers (Chekhov, Bulgakov, Mayakovsky), composers (Shostakovich, Prokofiev), actors, scientists, and leaders. Notably, it’s the resting place of Soviet General Secretary Nikita Khrushchev, and post-Soviet Russia’s first President Boris Yeltsin (whose grave is marked by a huge abstract Russian flag in stone). Even Mikhail Gorbachev (last USSR leader) was interred here in 2022. In total about 27,000 people are buried in Novodevichy, yet space is so limited now that a new federal cemetery is being built on Moscow’s outskirts for future national heroes.</p>
+        <p><strong>Ownership & Allocation:</strong> Novodevichy is a state-owned cemetery (managed by the City of Moscow). Crucially, burial in Novodevichy is by allocation, not purchase. One cannot buy a grave here at any price; instead, plots are reserved for those of exceptional merit, as determined by the government. During Soviet times, it was second in status only to the Kremlin Wall niches for Communist leaders. It was common for famous artists, generals, and apparatchiks to be buried at Novodevichy with state approval. This tradition continues – effectively, Novodevichy is for “VIP burials” with decisions made by Moscow authorities in line with protocols (e.g., national artists, war heroes, statesmen). Typically, when a person is approved for Novodevichy, the state covers funeral expenses and tomb installation. Families do not pay for the plot, and in many cases the government or a sponsoring institution will commission a monument. In short, Novodevichy operates less like a cemetery selling burial rights and more like an honors list – a space in which is an award conferred by the nation.</p>
+        <p><strong>Costs and Funding:</strong> The financial aspect of Novodevichy is largely internal to the state. Maintenance of the grounds and upkeep of graves is funded by the Moscow city budget (and possibly federal cultural funds) as part of heritage site management. Given that the adjacent convent is a UNESCO site and major tourist draw, some maintenance is also tied into preserving the whole complex. But there is no revenue from plot sales, and no entry fee for visitors. Funerals of state figures are often elaborate affairs paid for by the state (military honor guards, etc., which are costs borne by the defense or interior ministry). The expectation is that families of those buried here are likewise taken care of – for instance, when Yeltsin died in 2007, the government likely handled the arrangements, including his large marble tomb. In effect, each grave at Novodevichy carries an implicit public cost (land + perpetual care), but this is accepted as part of commemorating national history. Tourists do visit (Novodevichy is on the tourist map, though far less crowded than Père Lachaise), but tourist income is incidental (maybe some guide fees or museum tickets for the convent). The true “payoff” for the state is intangible: it’s about national prestige and providing a resting place for heroes as a public good.</p>
+        <p><strong>Valuation Insights:</strong> Novodevichy Cemetery shows a model where symbolic value trumps monetary value. Insights include: non-monetary allocation (a spot is “priceless,” not for sale; criterion is service to the nation); state funding and perpetual commitment (graves as a curated collection; neglect would be neglect of memory); fame premium and clustering (adjacency by profession or historical linkage creates network effects); and capacity/future value (with few plots left, a new Federal Military Memorial Cemetery carries the function forward while Novodevichy’s value becomes heritage/identity). For valuation professionals, traditional financial metrics barely apply here; it is better framed like infrastructure – the cost of providing the national-honour function – than like income property.</p>
+      </div></details>
+    `
+  }
+];
+
+/* ---------- Helpers ---------- */
+const $ = sel => document.querySelector(sel);
+const PLACEHOLDER = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000"><defs><linearGradient id="g" x1="0" x2="1"><stop stop-color="%230b0f16"/><stop offset="1" stop-color="%23121a2b"/></linearGradient></defs><rect width="100%" height="100%" fill="url(%23g)"/><text x="50%" y="50%" fill="%235a6a91" font-size="42" text-anchor="middle" dominant-baseline="middle">No Image</text></svg>';
+function getIcon(model){
+  if(model==='Market-driven') return '🏷️';
+  if(model==='Administered tariffs') return '🏛️';
+  if(model==='Heritage self-funding') return '🗿';
+  if(model==='Pilgrimage / donations') return '⛩️';
+  return '🎖️';
+}
+function getModelClass(model){
+  if(model==='Market-driven') return 'market';
+  if(model==='Administered tariffs') return 'admin';
+  if(model==='Heritage self-funding') return 'heritage';
+  if(model==='Pilgrimage / donations') return 'pilgrimage';
+  return 'state';
+}
+function debounce(fn, wait=150){ let t; return (...args)=>{ clearTimeout(t); t=setTimeout(()=>fn(...args), wait); }; }
+
+/* ---------- Build cards (parallel + lazy images) ---------- */
+const grid = document.getElementById('grid');
+const emptyState = document.getElementById('emptyState');
+const chipsFilter = [...document.querySelectorAll('.chip input')];
+const chipLabels = [...document.querySelectorAll('.chip')];
+const q = document.getElementById('q');
+const clearBtn = document.getElementById('clear');
+
+function cardTemplate(site, img=''){
+  const icon = getIcon(site.model);
+  const modelClass = getModelClass(site.model);
+  const src = img || PLACEHOLDER;
+  return `
+  <article class="card" data-id="${site.id}" data-model="${site.model}">
+    <div class="thumb"><img src="${src}" alt="${site.name}" loading="lazy" decoding="async">
+      <span class="badge">${site.city}</span>
+    </div>
+    <div class="body">
+      <div class="title">${site.name}</div>
+      <div class="meta"><span class="dot ${modelClass}"></span> ${icon} ${site.model}</div>
+      <div>${site.chips.map(c=>`<span class="tag">${c}</span>`).join('')}</div>
+      <div style="color:#d6def8">${site.insight}</div>
+      <div class="actions">
+        <button class="btn primary" data-open="${site.id}">Read story</button>
+      </div>
+    </div>
+  </article>`;
+}
+
+async function getWikiThumb(title){
+  try{
+    const url = 'https://en.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(title);
+    const res = await fetch(url);
+    if(!res.ok) return {img: PLACEHOLDER, extract: '', credit: 'Image: Wikipedia'};
+    const data = await res.json();
+    return {img: data.thumbnail?.source || data.originalimage?.source || PLACEHOLDER, extract: data.extract || '', credit: 'Image: Wikipedia'};
+  }catch{ return {img: PLACEHOLDER, extract: '', credit: 'Image: Wikipedia'}; }
+}
+
+async function buildCards(){
+  // Precompute search text once (heavy string ops removed from filter loop)
+  for(const s of SITES){
+    s._search = (s.name+' '+s.city+' '+s.model+' '+s.insight+' '+s.longHTML.replace(/<[^>]+>/g,' ')).toLowerCase();
+  }
+
+  // Fetch thumbs in parallel
+  const promises = SITES.map(async s => {
+    const w = await getWikiThumb(s.wikiTitle);
+    s._img = w?.img || PLACEHOLDER;
+    s._credit = 'Image: Wikipedia';
+    return s;
+  });
+  const sites = await Promise.all(promises);
+
+  const frag = document.createDocumentFragment();
+  for(const s of sites){
+    const wrap = document.createElement('div');
+    wrap.innerHTML = cardTemplate(s, s._img);
+    frag.appendChild(wrap.firstElementChild);
+  }
+  grid.appendChild(frag);
+}
+
+function attachCardHandlers(){
+  // Event delegation keeps listeners O(1) no matter how many cards
+  grid.addEventListener('click', (e)=>{
+    const openBtn = e.target.closest('[data-open]');
+    if(openBtn){ openDrawer(openBtn.getAttribute('data-open')); return; }
+  });
+}
+
+/* ---------- Filters & search (debounced) ---------- */
+function applyFilters(){
+  const active = new Set(chipsFilter.filter(c=>c.checked).map(c=>c.dataset.model));
+  const term = q.value.trim().toLowerCase();
+  const cards = [...grid.children];
+  let shown = 0;
+  for(const card of cards){
+    const id = card.querySelector('[data-open]')?.getAttribute('data-open');
+    const site = SITES.find(s=>s.id===id);
+    if(!site) continue;
+    const modelOK = active.has(site.model);
+    const searchOK = !term || site._search.includes(term);
+    const show = modelOK && searchOK;
+    card.style.display = show ? '' : 'none';
+    if(show) shown++;
+  }
+  emptyState.style.display = shown===0 ? 'block' : 'none';
+}
+
+// Exclusive selection UX: clicking a chip shows ONLY that model; clicking again restores ALL
+chipLabels.forEach(lbl=>{
+  lbl.addEventListener('click', (e)=>{
+    e.preventDefault();
+    const model = lbl.dataset.model;
+    const selected = chipsFilter.filter(i=>i.checked).map(i=>i.dataset.model);
+    const onlySelected = selected.length===1 && selected[0]===model;
+    if(onlySelected){ chipsFilter.forEach(i=>i.checked=true); }
+    else { chipsFilter.forEach(i=>i.checked = (i.dataset.model===model)); }
+    applyFilters();
+  });
+});
+// Still allow manual multi-select via the checkboxes
+chipsFilter.forEach(c=>c.addEventListener('change', applyFilters));
+
+q.addEventListener('input', debounce(applyFilters, 160));
+clearBtn.onclick = ()=>{ q.value=''; applyFilters(); };
+
+/* ---------- Drawer (story-first; photo hidden) ---------- */
+const drawer = document.getElementById('drawer');
+const dTitle = document.getElementById('dTitle');
+const dSub = document.getElementById('dSub');
+const dImg = document.getElementById('dImg');
+const dCredit = document.getElementById('dCredit');
+const dChips = document.getElementById('dChips');
+const dStory = document.getElementById('dStory');
+
+function openDrawer(id){
+  const s = SITES.find(x=>x.id===id);
+  if(!s) return;
+  drawer.classList.add('open');
+  drawer.setAttribute('aria-hidden','false');
+  dTitle.textContent = s.name;
+  dSub.textContent = `• ${s.city} • ${s.model}`;
+  dImg.src = s._img || PLACEHOLDER;
+  dImg.alt = s.name+' photo';
+  dCredit.textContent = s._credit || '';
+  dChips.innerHTML = s.chips.map(c=>`<span class="pill">${c}</span>`).join('');
+  dStory.innerHTML = s.longHTML; // full story only
+  // Ensure photo hidden by default to prioritise text
+  document.querySelector('.drawer .hero').style.display = 'none';
+  document.getElementById('togglePhoto').textContent = 'Show photo';
+}
+
+document.getElementById('closeDrawer').onclick = ()=>{ drawer.classList.remove('open'); drawer.setAttribute('aria-hidden','true'); };
+
+document.getElementById('copy').onclick = async ()=>{
+  const tmp = document.createElement('div');
+  tmp.innerHTML = dStory.innerText;
+  try{ await navigator.clipboard.writeText(tmp.innerText.trim()); alert('Story copied.'); }catch{ alert('Copy blocked by browser.'); }
+};
+
+document.getElementById('togglePhoto').onclick = ()=>{
+  const hero = document.querySelector('.drawer .hero');
+  const btn = document.getElementById('togglePhoto');
+  const isHidden = getComputedStyle(hero).display==='none';
+  hero.style.display = isHidden ? '' : 'none';
+  btn.textContent = isHidden ? 'Hide photo' : 'Show photo';
+};
+
+document.getElementById('print').onclick = ()=> window.print();
+
+// Close drawer on Escape
+ document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){
+    if(drawer.classList.contains('open')) { drawer.classList.remove('open'); drawer.setAttribute('aria-hidden','true'); }
+  }
+});
+
+/* ---------- Init ---------- */
+(async function init(){
+  await buildCards();
+  attachCardHandlers();
+  applyFilters();
+})();
+</script>
+</body>
+</html>
